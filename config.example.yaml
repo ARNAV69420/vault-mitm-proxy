@@ -1,0 +1,54 @@
+listen_addr: "127.0.0.1:8080"
+
+# Policy for hosts that do not match any rule:
+#   - passthrough: tunnel CONNECT traffic without TLS decryption (default)
+#   - deny: reject requests to unlisted hosts with 403 Forbidden
+unmatched_policy: "passthrough"
+
+ca:
+  cert_path: "./certs/ca.crt"
+  key_path: "./certs/ca.key"
+
+vault:
+  # Optional; defaults to VAULT_ADDR / VAULT_NAMESPACE env vars.
+  address: ""
+  namespace: ""
+  default_mount: "secret"
+  default_kv_version: 2
+  cache_ttl: "5m"
+
+  # Optional AppRole auth (used when VAULT_TOKEN is not set):
+  # approle:
+  #   mount_path: "approle"
+  #   role_id_env: "VAULT_ROLE_ID"
+  #   secret_id_env: "VAULT_SECRET_ID"
+  #   # Or read from files:
+  #   # role_id_file: "/run/secrets/vault-role-id"
+  #   # secret_id_file: "/run/secrets/vault-secret-id"
+
+rules:
+  # Standard Bearer token injection (KV v2 at secret/data/apis/github)
+  - host: "api.github.com"
+    vault_path: "apis/github"
+    vault_field: "token"
+    header: "Authorization"
+    format: "Bearer %s"
+
+  # Custom API key header scoped to a specific path prefix
+  - host: "api.example.com"
+    path_prefix: "/v1/internal"
+    vault_path: "apis/example"
+    vault_field: "api_key"
+    header: "X-API-Key"
+    format: "%s"
+    only_if_missing: true
+    cache_ttl: "2m"
+
+  # Leading wildcard matches subdomains only (never matches corp.internal or evilcorp.internal)
+  - host: "*.corp.internal"
+    vault_mount: "kv"
+    vault_path: "internal/service-jwt"
+    vault_field: "jwt"
+    kv_version: 2
+    header: "Authorization"
+    format: "Bearer %s"
