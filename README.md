@@ -44,6 +44,30 @@ SSL_CERT_FILE=./certs/ca.crt \
 curl https://api.github.com/user
 ```
 
+## PTY wrapper mode (`x` / `exec`)
+
+Run any CLI or interactive program inside a PTY with an ephemeral proxy started automatically:
+
+```bash
+VAULT_ADDR="https://vault.internal:8200" \
+VAULT_TOKEN="hvs.your-token" \
+./bin/vault-mitm-proxy x -config config.yaml -- curl https://api.github.com/user
+```
+
+Interactive shells and TUIs work with full raw-mode terminal input and live window resizing (`SIGWINCH`):
+
+```bash
+./bin/vault-mitm-proxy x -config config.yaml -log-file /tmp/proxy.log -- bash
+```
+
+What `x` / `exec` does:
+- Starts the proxy on an ephemeral loopback port (`127.0.0.1:0` by default; override with `-listen`).
+- Forwards all parent environment variables to the child process.
+- Sets `HTTPS_PROXY`, `https_proxy`, `HTTP_PROXY`, `http_proxy`, and CA bundle variables (`SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `NODE_EXTRA_CA_CERTS`, `GIT_SSL_CAINFO`) pointing to the proxy and absolute CA cert path.
+- Strips `VAULT_TOKEN`, `VAULT_ROLE_ID`, `VAULT_SECRET_ID`, and any configured AppRole credential env vars from the child process by default (pass `-keep-vault-env` to forward them too).
+- Defaults `-log-level` to `error` so proxy logs don't corrupt interactive terminal output (use `-log-file` to capture `info`/`debug` logs).
+- Propagates the child process's exit code and shuts down the proxy cleanly when it exits.
+
 ## Running tests
 
 ```bash
